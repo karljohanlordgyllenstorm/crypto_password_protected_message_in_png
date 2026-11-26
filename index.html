@@ -3,9 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Krypterad Steganografi i Webbbläsaren</title>
+    <title>Krypterad Steganografi (Universal)</title>
     <!-- Tailwind CSS för snygg och responsiv design -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- UPNG.js för binär PNG-hantering som fungerar i alla webbläsare (även Brave/Tor) -->
+    <script src="https://cdn.jsdelivr.net/npm/upng-js@latest/UPNG.min.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4">
 
@@ -34,7 +36,7 @@
             </div>
             <button onclick="encodeMessage()" class="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold py-2 rounded-lg transition">Kryptera & Göm i bild</button>
             
-            <!-- Nedladdningsknapp som visas när bilden är klar -->
+            <!-- Nedladdningsknapp -->
             <div id="downloadContainer" class="hidden pt-2">
                 <a id="downloadBtn" class="block text-center w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 rounded-lg transition cursor-pointer">📥 Ladda ner färdig bild</a>
             </div>
@@ -90,9 +92,4 @@
         async function encryptText(password, text) {
             const salt = window.crypto.getRandomValues(new Uint8Array(16));
             const iv = window.crypto.getRandomValues(new Uint8Array(12));
-            const key = await getKey(password, salt);
-            const enc = new TextEncoder();
-            const encrypted = await window.crypto.subtle.encrypt(
-                { name: "AES-GCM", iv: iv }, key, enc.encode(text)
-            );
-            const combined
+            const key = await getKey(password, salt
