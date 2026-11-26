@@ -3,18 +3,24 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Krypterad Steganografi (Universal)</title>
-    <!-- Tailwind CSS för snygg och responsiv design -->
+    <title>Krypterad Steganografi</title>
+    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- UPNG.js för binär PNG-hantering som fungerar i alla webbläsare (även Brave/Tor) -->
-    <script src="https://cdn.jsdelivr.net/npm/upng-js@latest/UPNG.min.js"></script>
+    <!-- Pako (krävs av UPNG för PNG-komprimering) & UPNG.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.min.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4">
 
     <div class="bg-slate-800 p-6 rounded-2xl shadow-xl w-full max-w-lg border border-slate-700">
         <h1 class="text-2xl font-bold mb-4 text-center text-cyan-400">Krypterat Dolt Meddelande</h1>
         
-        <!-- Flikval (Göm / Läs ut) -->
+        <!-- Varning om sidan körs lokalt utan HTTPS -->
+        <div id="httpsWarning" class="hidden mb-4 p-3 bg-amber-900/50 border border-amber-500 text-amber-200 text-xs rounded-lg">
+            <strong>Obs!</strong> Du verkar öppna filen lokalt. Krypteringsfunktionen kräver en säker anslutning (HTTPS), som till exempel när du lägger upp den på <strong>GitHub Pages</strong>.
+        </div>
+
+        <!-- Flikval -->
         <div class="flex mb-6 border-b border-slate-700">
             <button onclick="switchTab('hide')" id="tabHideBtn" class="flex-1 py-2 font-semibold text-cyan-400 border-b-2 border-cyan-400">Göm meddelande</button>
             <button onclick="switchTab('extract')" id="tabExtractBtn" class="flex-1 py-2 font-semibold text-slate-400">Läs ut meddelande</button>
@@ -60,6 +66,11 @@
     </div>
 
     <script>
+        // Kontrollera om Web Crypto API är tillgängligt
+        if (!window.crypto || !window.crypto.subtle) {
+            document.getElementById('httpsWarning').classList.remove('hidden');
+        }
+
         function switchTab(tab) {
             if (tab === 'hide') {
                 document.getElementById('hideSection').classList.remove('hidden');
@@ -74,7 +85,7 @@
             }
         }
 
-        // --- KRYPTERINGSFUNKTIONER (Web Crypto API) ---
+        // --- KRYPTERINGSFUNKTIONER ---
         async function getKey(password, salt) {
             const enc = new TextEncoder();
             const keyMaterial = await window.crypto.subtle.importKey(
@@ -92,4 +103,171 @@
         async function encryptText(password, text) {
             const salt = window.crypto.getRandomValues(new Uint8Array(16));
             const iv = window.crypto.getRandomValues(new Uint8Array(12));
-            const key = await getKey(password, salt
+            const key = await getKey(password, salt);
+            const enc = new TextEncoder();
+            const encrypted = await window.crypto.subtle.encrypt(
+                { name: "AES-GCM", iv: iv }, key, enc.encode(text)
+            );
+            const combined = new Uint8Array(salt.length + iv.length + encrypted.byteLength);
+            combined.set(salt, 0);
+            combined.set(iv, salt.length);
+            combined.set(new Uint8Array(encrypted), salt.length + iv.length);
+            
+            let binary = '';
+            for (let i = 0; i < combined.byteLength; i++) {
+                binary += String.fromCharCode(combined[i]);
+            }
+            return btoa(binary);
+        }
+
+        async function decryptText(password, base64Data) {
+            try {
+                const binaryString = atob(base64Data);
+                const bytes = new Uint8Array(binaryString.length);
+                for (let i = 0; i < binaryString.length; i++) {
+                    bytes[i] = binaryString.charCodeAt(i);
+                }
+                const salt = bytes.slice(0, 16);
+                const iv = bytes.slice(16, 28);
+                const encrypted = bytes.slice(28);
+
+                const key = await getKey(password, salt);
+                const decrypted = await window.crypto.subtle.decrypt(
+                    { name: "AES-GCM", iv: iv }, key, encrypted
+                );
+                return new TextDecoder().decode(decrypted);
+            } catch (e) {
+                throw new Error("Felaktigt lösenord eller korrupt meddelande!");
+            }
+        }
+
+        function textToBinary(text) {
+            let binary = "";
+            for (let i = 0; i < text.length; i++) {
+                let bin = text.charCodeAt(i).toString(2);
+                binary += "0".repeat(8 - bin.length) + bin;
+            }
+            return binary;
+        }
+
+        function binaryToText(binary) {
+            let text = "";
+            for (let i = 0; i < binary.length; i += 8) {
+                let byte = binary.substr(i, 8);
+                if (byte.length === 8) {
+                    text += String.fromCharCode(parseInt(byte, 2));
+                }
+            }
+            return text;
+        }
+
+        // --- GÖM MEDDELANDE ---
+        async function encodeMessage() {
+            const fileInput = document.getElementById('imageInput');
+            const textInput = document.getElementById('secretText').value;
+            const passwordInput = document.getElementById('passwordInput').value;
+            const status = document.getElementById('hideStatus');
+            const downloadContainer = document.getElementById('downloadContainer');
+            const downloadBtn = document.getElementById('downloadBtn');
+
+            downloadContainer.classList.add('hidden');
+
+            if (fileInput.files.length === 0 || !textInput || !passwordInput) {
+                alert("Välj bild, skriv meddelande och ange lösenord!");
+                return;
+            }
+
+            status.textContent = "Krypterar och bearbetar bild...";
+
+            try {
+                const encryptedPayload = await encryptText(passwordInput, textInput);
+                const fullText = encryptedPayload + "###END###";
+                const binaryText = textToBinary(fullText);
+
+                const arrayBuffer = await fileInput.files[0].arrayBuffer();
+                const imgObj = UPNG.decode(arrayBuffer);
+                const rgba8Buffer = UPNG.toRGBA8(imgObj)[0];
+                const pixels = new Uint8Array(rgba8Buffer);
+
+                if (binaryText.length > pixels.length / 4) {
+                    alert("Meddelandet är för långt för den här bilden!");
+                    status.textContent = "";
+                    return;
+                }
+
+                let dataIndex = 0;
+                for (let i = 0; i < pixels.length && dataIndex < binaryText.length; i += 4) {
+                    let bit = parseInt(binaryText[dataIndex], 2);
+                    pixels[i] = (pixels[i] & ~1) | bit;
+                    dataIndex++;
+                }
+
+                const pngBuffer = UPNG.encode([pixels.buffer], imgObj.width, imgObj.height, 0);
+                const blob = new Blob([pngBuffer], { type: 'image/png' });
+                
+                downloadBtn.href = URL.createObjectURL(blob);
+                downloadBtn.download = 'krypterad_hemlig_bild.png';
+                
+                downloadContainer.classList.remove('hidden');
+                status.textContent = "Klart! Klicka på knappen nedan för att ladda ner bilden.";
+            } catch (err) {
+                status.textContent = "Fel: " + err.message;
+                console.error(err);
+            }
+        }
+
+        // --- LÄS UT OCH DEKRYPTERA ---
+        async function decodeMessage() {
+            const fileInput = document.getElementById('extractImageInput');
+            const passwordInput = document.getElementById('extractPasswordInput').value;
+            const outputDiv = document.getElementById('outputResult');
+            outputDiv.classList.remove('hidden');
+
+            if (fileInput.files.length === 0 || !passwordInput) {
+                outputDiv.textContent = "Välj en bild och ange lösenordet!";
+                return;
+            }
+
+            outputDiv.textContent = "Läser av och dekrypterar...";
+
+            try {
+                const arrayBuffer = await fileInput.files[0].arrayBuffer();
+                const imgObj = UPNG.decode(arrayBuffer);
+                const rgba8Buffer = UPNG.toRGBA8(imgObj)[0];
+                const pixels = new Uint8Array(rgba8Buffer);
+
+                let binaryData = "";
+                let extractedText = "";
+                let found = false;
+
+                for (let i = 0; i < pixels.length; i += 4) {
+                    let bit = pixels[i] & 1;
+                    binaryData += bit;
+
+                    if (binaryData.length % 8 === 0) {
+                        extractedText = binaryToText(binaryData);
+                        if (extractedText.includes("###END###")) {
+                            const encryptedPayload = extractedText.replace("###END###", "");
+                            found = true;
+                            try {
+                                const decryptedMessage = await decryptText(passwordInput, encryptedPayload);
+                                outputDiv.textContent = "Dekrypterat meddelande: " + decryptedMessage;
+                            } catch (err) {
+                                outputDiv.textContent = "Felaktigt lösenord eller korrupt bild!";
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                if (!found) {
+                    outputDiv.textContent = "Inget dolt meddelande hittades i bilden.";
+                }
+            } catch (err) {
+                outputDiv.textContent = "Kunde inte läsa bilden: " + err.message;
+                console.error(err);
+            }
+        }
+    </script>
+</body>
+</html>
