@@ -1,273 +1,77 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html lang="sv" class="h-full">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Krypterad Steganografi</title>
+    <title>SteganoSafe - Krypterad Steganografi</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Pako (krävs av UPNG för PNG-komprimering) & UPNG.js -->
+    <!-- Pako & UPNG.js för oberoende PNG-hantering -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.min.js"></script>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4">
+<body class="bg-slate-950 text-slate-100 h-full flex flex-col justify-between font-sans antialiased selection:bg-cyan-500 selection:text-slate-950">
 
-    <div class="bg-slate-800 p-6 rounded-2xl shadow-xl w-full max-w-lg border border-slate-700">
-        <h1 class="text-2xl font-bold mb-4 text-center text-cyan-400">Krypterat Dolt Meddelande</h1>
-        
-        <!-- Varning om sidan körs lokalt utan HTTPS -->
-        <div id="httpsWarning" class="hidden mb-4 p-3 bg-amber-900/50 border border-amber-500 text-amber-200 text-xs rounded-lg">
-            <strong>Obs!</strong> Du verkar öppna filen lokalt. Krypteringsfunktionen kräver en säker anslutning (HTTPS), som till exempel när du lägger upp den på <strong>GitHub Pages</strong>.
-        </div>
-
-        <!-- Flikval -->
-        <div class="flex mb-6 border-b border-slate-700">
-            <button onclick="switchTab('hide')" id="tabHideBtn" class="flex-1 py-2 font-semibold text-cyan-400 border-b-2 border-cyan-400">Göm meddelande</button>
-            <button onclick="switchTab('extract')" id="tabExtractBtn" class="flex-1 py-2 font-semibold text-slate-400">Läs ut meddelande</button>
-        </div>
-
-        <!-- Sektion: Göm meddelande -->
-        <div id="hideSection" class="space-y-4">
-            <div>
-                <label class="block text-sm font-medium mb-1">Välj PNG-bild</label>
-                <input type="file" id="imageInput" accept="image/png" class="w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-cyan-500 file:text-slate-950 hover:file:bg-cyan-400 cursor-pointer">
-            </div>
-            <div>
-                <label class="block text-sm font-medium mb-1">Hemligt meddelande</label>
-                <textarea id="secretText" rows="3" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 focus:ring-2 focus:ring-cyan-400 outline-none" placeholder="Skriv din hemlighet..."></textarea>
-            </div>
-            <div>
-                <label class="block text-sm font-medium mb-1">Lösenord</label>
-                <input type="password" id="passwordInput" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 focus:ring-2 focus:ring-cyan-400 outline-none" placeholder="Ditt lösenord">
-            </div>
-            <button onclick="encodeMessage()" class="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold py-2 rounded-lg transition">Kryptera & Göm i bild</button>
+    <!-- Huvudinnehåll -->
+    <main class="flex-grow flex items-center justify-center p-4">
+        <div class="bg-slate-900/80 backdrop-blur-md p-8 rounded-3xl shadow-2xl w-full max-w-md border border-slate-800">
             
-            <!-- Nedladdningsknapp -->
-            <div id="downloadContainer" class="hidden pt-2">
-                <a id="downloadBtn" class="block text-center w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 rounded-lg transition cursor-pointer">📥 Ladda ner färdig bild</a>
+            <!-- Rubrik -->
+            <div class="text-center mb-6">
+                <h1 class="text-2xl font-extrabold tracking-tight text-cyan-400">SteganoSafe</h1>
+                <p class="text-xs text-slate-400 mt-1">Göm och kryptera meddelanden i PNG-bilder säkert</p>
             </div>
-
-            <p id="hideStatus" class="text-xs text-center text-slate-400"></p>
-        </div>
-
-        <!-- Sektion: Läs ut meddelande -->
-        <div id="extractSection" class="space-y-4 hidden">
-            <div>
-                <label class="block text-sm font-medium mb-1">Välj krypterad PNG-bild</label>
-                <input type="file" id="extractImageInput" accept="image/png" class="w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-500 file:text-slate-950 hover:file:bg-blue-400 cursor-pointer">
-            </div>
-            <div>
-                <label class="block text-sm font-medium mb-1">Lösenord</label>
-                <input type="password" id="extractPasswordInput" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 focus:ring-2 focus:ring-blue-400 outline-none" placeholder="Lösenord för bilden">
-            </div>
-            <button onclick="decodeMessage()" class="w-full bg-blue-500 hover:bg-blue-400 text-slate-950 font-bold py-2 rounded-lg transition">Avkoda & Dekryptera</button>
-            <div id="outputResult" class="mt-4 p-3 bg-slate-900 rounded-lg border border-slate-700 hidden text-sm break-words"></div>
-        </div>
-    </div>
-
-    <script>
-        // Kontrollera om Web Crypto API är tillgängligt
-        if (!window.crypto || !window.crypto.subtle) {
-            document.getElementById('httpsWarning').classList.remove('hidden');
-        }
-
-        function switchTab(tab) {
-            if (tab === 'hide') {
-                document.getElementById('hideSection').classList.remove('hidden');
-                document.getElementById('extractSection').classList.add('hidden');
-                document.getElementById('tabHideBtn').className = "flex-1 py-2 font-semibold text-cyan-400 border-b-2 border-cyan-400";
-                document.getElementById('tabExtractBtn').className = "flex-1 py-2 font-semibold text-slate-400";
-            } else {
-                document.getElementById('hideSection').classList.add('hidden');
-                document.getElementById('extractSection').classList.remove('hidden');
-                document.getElementById('tabExtractBtn').className = "flex-1 py-2 font-semibold text-blue-400 border-b-2 border-blue-400";
-                document.getElementById('tabHideBtn').className = "flex-1 py-2 font-semibold text-slate-400";
-            }
-        }
-
-        // --- KRYPTERINGSFUNKTIONER ---
-        async function getKey(password, salt) {
-            const enc = new TextEncoder();
-            const keyMaterial = await window.crypto.subtle.importKey(
-                "raw", enc.encode(password), { name: "PBKDF2" }, false, ["deriveKey"]
-            );
-            return window.crypto.subtle.deriveKey(
-                { name: "PBKDF2", salt: salt, iterations: 100000, hash: "SHA-256" },
-                keyMaterial,
-                { name: "AES-GCM", length: 256 },
-                false,
-                ["encrypt", "decrypt"]
-            );
-        }
-
-        async function encryptText(password, text) {
-            const salt = window.crypto.getRandomValues(new Uint8Array(16));
-            const iv = window.crypto.getRandomValues(new Uint8Array(12));
-            const key = await getKey(password, salt);
-            const enc = new TextEncoder();
-            const encrypted = await window.crypto.subtle.encrypt(
-                { name: "AES-GCM", iv: iv }, key, enc.encode(text)
-            );
-            const combined = new Uint8Array(salt.length + iv.length + encrypted.byteLength);
-            combined.set(salt, 0);
-            combined.set(iv, salt.length);
-            combined.set(new Uint8Array(encrypted), salt.length + iv.length);
             
-            let binary = '';
-            for (let i = 0; i < combined.byteLength; i++) {
-                binary += String.fromCharCode(combined[i]);
-            }
-            return btoa(binary);
-        }
+            <!-- Varning för lokal körning utan HTTPS -->
+            <div id="httpsWarning" class="hidden mb-5 p-3 bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs rounded-xl">
+                <strong>Obs!</strong> Krypteringen kräver en säker anslutning (HTTPS, t.ex. via GitHub Pages) för att fungera fullt ut.
+            </div>
 
-        async function decryptText(password, base64Data) {
-            try {
-                const binaryString = atob(base64Data);
-                const bytes = new Uint8Array(binaryString.length);
-                for (let i = 0; i < binaryString.length; i++) {
-                    bytes[i] = binaryString.charCodeAt(i);
-                }
-                const salt = bytes.slice(0, 16);
-                const iv = bytes.slice(16, 28);
-                const encrypted = bytes.slice(28);
+            <!-- Flikval -->
+            <div class="flex mb-6 bg-slate-950/60 p-1 rounded-xl border border-slate-800">
+                <button onclick="switchTab('hide')" id="tabHideBtn" class="flex-1 py-2 text-xs font-semibold rounded-lg transition-all bg-cyan-500 text-slate-950 shadow-md">Göm meddelande</button>
+                <button onclick="switchTab('extract')" id="tabExtractBtn" class="flex-1 py-2 text-xs font-semibold rounded-lg transition-all text-slate-400 hover:text-slate-200">Läs ut meddelande</button>
+            </div>
 
-                const key = await getKey(password, salt);
-                const decrypted = await window.crypto.subtle.decrypt(
-                    { name: "AES-GCM", iv: iv }, key, encrypted
-                );
-                return new TextDecoder().decode(decrypted);
-            } catch (e) {
-                throw new Error("Felaktigt lösenord eller korrupt meddelande!");
-            }
-        }
-
-        function textToBinary(text) {
-            let binary = "";
-            for (let i = 0; i < text.length; i++) {
-                let bin = text.charCodeAt(i).toString(2);
-                binary += "0".repeat(8 - bin.length) + bin;
-            }
-            return binary;
-        }
-
-        function binaryToText(binary) {
-            let text = "";
-            for (let i = 0; i < binary.length; i += 8) {
-                let byte = binary.substr(i, 8);
-                if (byte.length === 8) {
-                    text += String.fromCharCode(parseInt(byte, 2));
-                }
-            }
-            return text;
-        }
-
-        // --- GÖM MEDDELANDE ---
-        async function encodeMessage() {
-            const fileInput = document.getElementById('imageInput');
-            const textInput = document.getElementById('secretText').value;
-            const passwordInput = document.getElementById('passwordInput').value;
-            const status = document.getElementById('hideStatus');
-            const downloadContainer = document.getElementById('downloadContainer');
-            const downloadBtn = document.getElementById('downloadBtn');
-
-            downloadContainer.classList.add('hidden');
-
-            if (fileInput.files.length === 0 || !textInput || !passwordInput) {
-                alert("Välj bild, skriv meddelande och ange lösenord!");
-                return;
-            }
-
-            status.textContent = "Krypterar och bearbetar bild...";
-
-            try {
-                const encryptedPayload = await encryptText(passwordInput, textInput);
-                const fullText = encryptedPayload + "###END###";
-                const binaryText = textToBinary(fullText);
-
-                const arrayBuffer = await fileInput.files[0].arrayBuffer();
-                const imgObj = UPNG.decode(arrayBuffer);
-                const rgba8Buffer = UPNG.toRGBA8(imgObj)[0];
-                const pixels = new Uint8Array(rgba8Buffer);
-
-                if (binaryText.length > pixels.length / 4) {
-                    alert("Meddelandet är för långt för den här bilden!");
-                    status.textContent = "";
-                    return;
-                }
-
-                let dataIndex = 0;
-                for (let i = 0; i < pixels.length && dataIndex < binaryText.length; i += 4) {
-                    let bit = parseInt(binaryText[dataIndex], 2);
-                    pixels[i] = (pixels[i] & ~1) | bit;
-                    dataIndex++;
-                }
-
-                const pngBuffer = UPNG.encode([pixels.buffer], imgObj.width, imgObj.height, 0);
-                const blob = new Blob([pngBuffer], { type: 'image/png' });
+            <!-- Sektion: Göm meddelande -->
+            <div id="hideSection" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Välj PNG-bild</label>
+                    <input type="file" id="imageInput" accept="image/png" class="w-full text-xs text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-cyan-500 file:text-slate-950 hover:file:bg-cyan-400 cursor-pointer transition">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Hemligt meddelande</label>
+                    <textarea id="secretText" rows="3" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm focus:ring-2 focus:ring-cyan-500 focus:outline-none transition resize-none" placeholder="Skriv din hemlighet här..."></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Lösenord</label>
+                    <input type="password" id="passwordInput" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm focus:ring-2 focus:ring-cyan-500 focus:outline-none transition" placeholder="Ditt hemliga lösenord">
+                </div>
+                <button onclick="encodeMessage()" class="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold py-3 rounded-xl transition shadow-lg shadow-cyan-500/20 text-sm">Kryptera & Göm i bild</button>
                 
-                downloadBtn.href = URL.createObjectURL(blob);
-                downloadBtn.download = 'krypterad_hemlig_bild.png';
-                
-                downloadContainer.classList.remove('hidden');
-                status.textContent = "Klart! Klicka på knappen nedan för att ladda ner bilden.";
-            } catch (err) {
-                status.textContent = "Fel: " + err.message;
-                console.error(err);
-            }
-        }
+                <!-- Nedladdningsknapp -->
+                <div id="downloadContainer" class="hidden pt-2">
+                    <a id="downloadBtn" class="block text-center w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-3 rounded-xl transition shadow-lg shadow-emerald-500/20 text-sm cursor-pointer">📥 Ladda ner färdig bild</a>
+                </div>
 
-        // --- LÄS UT OCH DEKRYPTERA ---
-        async function decodeMessage() {
-            const fileInput = document.getElementById('extractImageInput');
-            const passwordInput = document.getElementById('extractPasswordInput').value;
-            const outputDiv = document.getElementById('outputResult');
-            outputDiv.classList.remove('hidden');
+                <p id="hideStatus" class="text-xs text-center text-slate-400 pt-1"></p>
+            </div>
 
-            if (fileInput.files.length === 0 || !passwordInput) {
-                outputDiv.textContent = "Välj en bild och ange lösenordet!";
-                return;
-            }
+            <!-- Sektion: Läs ut meddelande -->
+            <div id="extractSection" class="space-y-4 hidden">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Välj krypterad PNG-bild</label>
+                    <input type="file" id="extractImageInput" accept="image/png" class="w-full text-xs text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-500 file:text-slate-950 hover:file:bg-blue-400 cursor-pointer transition">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Lösenord</label>
+                    <input type="password" id="extractPasswordInput" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none transition" placeholder="Lösenord för bilden">
+                </div>
+                <button onclick="decodeMessage()" class="w-full bg-blue-500 hover:bg-blue-400 text-slate-950 font-bold py-3 rounded-xl transition shadow-lg shadow-blue-500/20 text-sm">Avkoda & Dekryptera</button>
+                <div id="outputResult" class="mt-4 p-4 bg-slate-950 rounded-xl border border-slate-800 hidden text-sm break-words leading-relaxed"></div>
+            </div>
+        </div>
+    </main>
 
-            outputDiv.textContent = "Läser av och dekrypterar...";
-
-            try {
-                const arrayBuffer = await fileInput.files[0].arrayBuffer();
-                const imgObj = UPNG.decode(arrayBuffer);
-                const rgba8Buffer = UPNG.toRGBA8(imgObj)[0];
-                const pixels = new Uint8Array(rgba8Buffer);
-
-                let binaryData = "";
-                let extractedText = "";
-                let found = false;
-
-                for (let i = 0; i < pixels.length; i += 4) {
-                    let bit = pixels[i] & 1;
-                    binaryData += bit;
-
-                    if (binaryData.length % 8 === 0) {
-                        extractedText = binaryToText(binaryData);
-                        if (extractedText.includes("###END###")) {
-                            const encryptedPayload = extractedText.replace("###END###", "");
-                            found = true;
-                            try {
-                                const decryptedMessage = await decryptText(passwordInput, encryptedPayload);
-                                outputDiv.textContent = "Dekrypterat meddelande: " + decryptedMessage;
-                            } catch (err) {
-                                outputDiv.textContent = "Felaktigt lösenord eller korrupt bild!";
-                            }
-                            break;
-                        }
-                    }
-                }
-
-                if (!found) {
-                    outputDiv.textContent = "Inget dolt meddelande hittades i bilden.";
-                }
-            } catch (err) {
-                outputDiv.textContent = "Kunde inte läsa bilden: " + err.message;
-                console.error(err);
-            }
-        }
-    </script>
-</body>
-</html>
+    <!-- Sidfot med Copyright -->
+    <footer class="py-4 text-center text-xs text-slate-500 border-t border-slate-900">
