@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Steganografi & Kryptering</title>
+    <title>Krypterad Steganografi i Webbbläsaren</title>
     <!-- Tailwind CSS för snygg och responsiv design -->
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4">
 
     <div class="bg-slate-800 p-6 rounded-2xl shadow-xl w-full max-w-lg border border-slate-700">
-        <h1 class="text-2xl font-bold mb-4 text-center text-cyan-400">Dolt Meddelande i PNG</h1>
+        <h1 class="text-2xl font-bold mb-4 text-center text-cyan-400">Krypterat Dolt Meddelande</h1>
         
         <!-- Flikval (Göm / Läs ut) -->
         <div class="flex mb-6 border-b border-slate-700">
@@ -32,10 +32,11 @@
                 <label class="block text-sm font-medium mb-1">Lösenord</label>
                 <input type="password" id="passwordInput" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 focus:ring-2 focus:ring-cyan-400 outline-none" placeholder="Ditt lösenord">
             </div>
-            <button onclick="encodeMessage()" class="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold py-2 rounded-lg transition">Göm & Ladda ner bild</button>
+            <button onclick="encodeMessage()" class="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold py-2 rounded-lg transition">Kryptera, Göm & Ladda ner</button>
+            <p id="hideStatus" class="text-xs text-center text-slate-400"></p>
         </div>
 
-        <!-- Sektion: Läs ut meddelande (Dold som standard) -->
+        <!-- Sektion: Läs ut meddelande -->
         <div id="extractSection" class="space-y-4 hidden">
             <div>
                 <label class="block text-sm font-medium mb-1">Välj krypterad PNG-bild</label>
@@ -45,7 +46,7 @@
                 <label class="block text-sm font-medium mb-1">Lösenord</label>
                 <input type="password" id="extractPasswordInput" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 focus:ring-2 focus:ring-blue-400 outline-none" placeholder="Lösenord för bilden">
             </div>
-            <button onclick="decodeMessage()" class="w-full bg-blue-500 hover:bg-blue-400 text-slate-950 font-bold py-2 rounded-lg transition">Avkoda meddelande</button>
+            <button onclick="decodeMessage()" class="w-full bg-blue-500 hover:bg-blue-400 text-slate-950 font-bold py-2 rounded-lg transition">Avkoda & Dekryptera</button>
             <div id="outputResult" class="mt-4 p-3 bg-slate-900 rounded-lg border border-slate-700 hidden text-sm break-words"></div>
         </div>
     </div>
@@ -65,13 +66,90 @@
             }
         }
 
-        function encodeMessage() {
-            alert("Här kopplar du in JavaScript-logiken för att rita bilden på en HTML5 Canvas och manipulera LSB-bitarna!");
+        // --- KRYPTERINGSFUNKTIONER (Web Crypto API) ---
+        async function getKey(password, salt) {
+            const enc = new TextEncoder();
+            const keyMaterial = await window.crypto.subtle.importKey(
+                "raw", enc.encode(password), { name: "PBKDF2" }, false, ["deriveKey"]
+            );
+            return window.crypto.subtle.deriveKey(
+                { name: "PBKDF2", salt: salt, iterations: 100000, hash: "SHA-256" },
+                keyMaterial,
+                { name: "AES-GCM", length: 256 },
+                false,
+                ["encrypt", "decrypt"]
+            );
         }
 
-        function decodeMessage() {
-            alert("Här kopplar du in logiken för att läsa ut pixlarna från Canvas!");
+        async function encryptText(password, text) {
+            const salt = window.crypto.getRandomValues(new Uint8Array(16));
+            const iv = window.crypto.getRandomValues(new Uint8Array(12));
+            const key = await getKey(password, salt);
+            const enc = new TextEncoder();
+            const encrypted = await window.crypto.subtle.encrypt(
+                { name: "AES-GCM", iv: iv }, key, enc.encode(text)
+            );
+            const combined = new Uint8Array(salt.length + iv.length + encrypted.byteLength);
+            combined.set(salt, 0);
+            combined.set(iv, salt.length);
+            combined.set(new Uint8Array(encrypted), salt.length + iv.length);
+            return btoa(String.fromCharCode.apply(null, combined));
         }
-    </script>
-</body>
-</html>
+
+        async function decryptText(password, base64Data) {
+            try {
+                const binaryString = atob(base64Data);
+                const bytes = new Uint8Array(binaryString.length);
+                for (let i = 0; i < binaryString.length; i++) {
+                    bytes[i] = binaryString.charCodeAt(i);
+                }
+                const salt = bytes.slice(0, 16);
+                const iv = bytes.slice(16, 28);
+                const encrypted = bytes.slice(28);
+
+                const key = await getKey(password, salt);
+                const decrypted = await window.crypto.subtle.decrypt(
+                    { name: "AES-GCM", iv: iv }, key, encrypted
+                );
+                return new TextDecoder().decode(decrypted);
+            } catch (e) {
+                throw new Error("Felaktigt lösenord eller korrupt meddelande!");
+            }
+        }
+
+        // --- HJÄLPFUNKTIONER FÖR BINÄR KOD ---
+        function textToBinary(text) {
+            let binary = "";
+            for (let i = 0; i < text.length; i++) {
+                let bin = text.charCodeAt(i).toString(2);
+                binary += "0".repeat(8 - bin.length) + bin;
+            }
+            return binary;
+        }
+
+        function binaryToText(binary) {
+            let text = "";
+            for (let i = 0; i < binary.length; i += 8) {
+                let byte = binary.substr(i, 8);
+                if (byte.length === 8) {
+                    text += String.fromCharCode(parseInt(byte, 2));
+                }
+            }
+            return text;
+        }
+
+        // --- GÖM MEDDELANDE ---
+        async function encodeMessage() {
+            const fileInput = document.getElementById('imageInput');
+            const textInput = document.getElementById('secretText').value;
+            const passwordInput = document.getElementById('passwordInput').value;
+            const status = document.getElementById('hideStatus');
+
+            if (fileInput.files.length === 0 || !textInput || !passwordInput) {
+                alert("Välj bild, skriv meddelande och ange lösenord!");
+                return;
+            }
+
+            status.textContent = "Krypterar och sparar...";
+
+            const encryptedPayload = await encryptText(passwordInput, textInput);
