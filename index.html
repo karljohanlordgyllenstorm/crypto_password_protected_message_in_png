@@ -32,7 +32,13 @@
                 <label class="block text-sm font-medium mb-1">Lösenord</label>
                 <input type="password" id="passwordInput" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 focus:ring-2 focus:ring-cyan-400 outline-none" placeholder="Ditt lösenord">
             </div>
-            <button onclick="encodeMessage()" class="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold py-2 rounded-lg transition">Kryptera, Göm & Ladda ner</button>
+            <button onclick="encodeMessage()" class="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold py-2 rounded-lg transition">Kryptera & Göm i bild</button>
+            
+            <!-- Nedladdningsknapp som visas när bilden är klar -->
+            <div id="downloadContainer" class="hidden pt-2">
+                <a id="downloadBtn" class="block text-center w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 rounded-lg transition cursor-pointer">📥 Ladda ner färdig bild</a>
+            </div>
+
             <p id="hideStatus" class="text-xs text-center text-slate-400"></p>
         </div>
 
@@ -89,67 +95,4 @@
             const encrypted = await window.crypto.subtle.encrypt(
                 { name: "AES-GCM", iv: iv }, key, enc.encode(text)
             );
-            const combined = new Uint8Array(salt.length + iv.length + encrypted.byteLength);
-            combined.set(salt, 0);
-            combined.set(iv, salt.length);
-            combined.set(new Uint8Array(encrypted), salt.length + iv.length);
-            return btoa(String.fromCharCode.apply(null, combined));
-        }
-
-        async function decryptText(password, base64Data) {
-            try {
-                const binaryString = atob(base64Data);
-                const bytes = new Uint8Array(binaryString.length);
-                for (let i = 0; i < binaryString.length; i++) {
-                    bytes[i] = binaryString.charCodeAt(i);
-                }
-                const salt = bytes.slice(0, 16);
-                const iv = bytes.slice(16, 28);
-                const encrypted = bytes.slice(28);
-
-                const key = await getKey(password, salt);
-                const decrypted = await window.crypto.subtle.decrypt(
-                    { name: "AES-GCM", iv: iv }, key, encrypted
-                );
-                return new TextDecoder().decode(decrypted);
-            } catch (e) {
-                throw new Error("Felaktigt lösenord eller korrupt meddelande!");
-            }
-        }
-
-        // --- HJÄLPFUNKTIONER FÖR BINÄR KOD ---
-        function textToBinary(text) {
-            let binary = "";
-            for (let i = 0; i < text.length; i++) {
-                let bin = text.charCodeAt(i).toString(2);
-                binary += "0".repeat(8 - bin.length) + bin;
-            }
-            return binary;
-        }
-
-        function binaryToText(binary) {
-            let text = "";
-            for (let i = 0; i < binary.length; i += 8) {
-                let byte = binary.substr(i, 8);
-                if (byte.length === 8) {
-                    text += String.fromCharCode(parseInt(byte, 2));
-                }
-            }
-            return text;
-        }
-
-        // --- GÖM MEDDELANDE ---
-        async function encodeMessage() {
-            const fileInput = document.getElementById('imageInput');
-            const textInput = document.getElementById('secretText').value;
-            const passwordInput = document.getElementById('passwordInput').value;
-            const status = document.getElementById('hideStatus');
-
-            if (fileInput.files.length === 0 || !textInput || !passwordInput) {
-                alert("Välj bild, skriv meddelande och ange lösenord!");
-                return;
-            }
-
-            status.textContent = "Krypterar och sparar...";
-
-            const encryptedPayload = await encryptText(passwordInput, textInput);
+            const combined
