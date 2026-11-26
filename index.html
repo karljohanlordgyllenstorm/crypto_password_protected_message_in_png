@@ -221,6 +221,7 @@
                     dataIndex++;
                 }
 
+                // Korrekt kodning med UPNG (skickar med pixlar, bredd, höjd och färgfinter)
                 const pngBuffer = UPNG.encode([pixels.buffer], imgObj.width, imgObj.height, 0);
                 const blob = new Blob([pngBuffer], { type: 'image/png' });
                 
@@ -270,4 +271,23 @@
                             found = true;
                             try {
                                 const decryptedMessage = await decryptText(passwordInput, encryptedPayload);
-                                outputDiv.textContent = "DECRYPTED PAYLOAD: " +
+                                outputDiv.textContent = "DECRYPTED PAYLOAD: " + decryptedMessage;
+                            } catch (err) {
+                                outputDiv.textContent = "ACCESS DENIED: Incorrect passcode or corrupt payload.";
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                if (!found) {
+                    outputDiv.textContent = "STATUS: No embedded steganographic payload detected.";
+                }
+            } catch (err) {
+                outputDiv.textContent = "ERROR: Failed to read asset structure - " + err.message;
+                console.error(err);
+            }
+        }
+    </script>
+</body>
+</html>
